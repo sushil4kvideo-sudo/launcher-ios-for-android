@@ -207,6 +207,8 @@ private fun CameraScreenContent() {
     val haptics = LocalHapticFeedback.current
     val screenSizePx = remember { screenRealSizePx(context) }
     val modePulse = remember { Animatable(0f) }
+    val lensSwitchPulse = remember { Animatable(0f) }
+    var lastBoundLensId by remember { mutableStateOf<String?>(null) }
     var timelapseEncoder by remember { mutableStateOf<TimelapseEncoder?>(null) }
     var timelapseFile by remember { mutableStateOf<File?>(null) }
 
@@ -810,6 +812,20 @@ private fun CameraScreenContent() {
         ) == PackageManager.PERMISSION_GRANTED
         try {
             val provider = controller.initProvider()
+            // Keep only lens IDs that CameraX can independently bind. Camera2
+            // physical children still contribute to logical zoom detection,
+            // but are not exposed as fake direct-switch targets.
+            val cameraXIds = controller.availableCameraIds()
+            state.caps = state.caps.copy(
+                backSessions = state.caps.backSessions.filter {
+                    it.cameraId == null || it.cameraId in cameraXIds
+                }
+            )
+            state.preferredUltraWideCameraId?.let { preferredId ->
+                if (preferredId !in cameraXIds) {
+                    state.setPreferredUltraWideCameraId(null)
+                }
+            }
             val backInfo = try {
                 CameraSelector.DEFAULT_BACK_CAMERA
                     .filter(provider.availableCameraInfos).firstOrNull()
@@ -890,6 +906,13 @@ private fun CameraScreenContent() {
         if (state.eisActive) return@LaunchedEffect // EIS GL pipeline owns the camera
         if (controller.recordingActive) controller.stopRecording()
         state.isRecording = false
+        val switchingLens = lastBoundLensId != null &&
+            lastBoundLensId != state.desiredSessionId
+        if (switchingLens && state.lensTransitionAnimationEnabled) {
+            // A short viewfinder veil softens CameraX's stream rebind without
+            // replacing the live preview with a fake/duplicated camera surface.
+            lensSwitchPulse.snapTo(0.16f)
+        }
         val ok = controller.bind(
             lifecycleOwner,
             pv.surfaceProvider,
@@ -903,6 +926,7 @@ private fun CameraScreenContent() {
         )
         state.sessionBound = ok
         if (ok) {
+            lastBoundLensId = state.desiredSessionId
             state.bindError = null
             controller.readZoomState()?.let { (mn, mx) ->
                 state.sessionMinZoom = mn
@@ -931,8 +955,21 @@ private fun CameraScreenContent() {
                 state.mode == CamMode.VIDEO && state.videoTorch
             )
             applyZoomAbsolute(state.zoomRatio)
+            if (switchingLens && state.lensTransitionAnimationEnabled) {
+                lensSwitchPulse.animateTo(0f, tween(210))
+            } else {
+                lensSwitchPulse.snapTo(0f)
+            }
         } else {
             state.bindError = "Tidak dapat membuka kamera"
+            lensSwitchPulse.animateTo(0f, tween(140))
+        }
+    }
+
+    // Re-evaluate the active optical route when lens preferences change.
+    LaunchedEffect(state.lensAutoSwitchEnabled, state.preferredUltraWideCameraId) {
+        if (state.capsReady && !state.facingFront && !state.isRecording && !state.eisActive) {
+            applyZoomAbsolute(state.zoomRatio)
         }
     }
 
@@ -1405,6 +1442,17 @@ private fun CameraScreenContent() {
                 }
             }
         }
+        }
+
+        // Camera-pro-style lens handoff transition: a brief preview-only
+        // fade masks the short stream rebind used for independently exposed lenses.
+        if (lensSwitchPulse.value > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(previewRegionH.dp)
+                    .background(Color.Black.copy(alpha = lensSwitchPulse.value))
+            )
         }
 
         // Mode-change pulse: a brief dim, like the iOS viewfinder crossfade.
