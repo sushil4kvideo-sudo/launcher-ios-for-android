@@ -163,6 +163,24 @@ class CameraState(context: Context) {
 
     var caps by mutableStateOf(DeviceCaps())
     var capsReady by mutableStateOf(false)
+
+    // Camera-pro-style lens routing controls. Physical lens selection stays
+    // enabled by default; the logical camera remains the fallback on HALs that
+    // do not expose independently bindable rear cameras.
+    var lensAutoSwitchEnabled by mutableStateOf(
+        prefs?.getBoolean("lens_auto_switch", true) ?: true
+    )
+    var lensTransitionAnimationEnabled by mutableStateOf(
+        prefs?.getBoolean("lens_transition_animation", true) ?: true
+    )
+    var preferredUltraWideCameraId by mutableStateOf(
+        prefs?.getString("preferred_ultra_wide_camera_id", null)
+    )
+
+    fun setPreferredUltraWideCameraId(cameraId: String?) {
+        preferredUltraWideCameraId = cameraId
+        prefs?.edit()?.putString("preferred_ultra_wide_camera_id", cameraId)?.apply()
+    }
     var nightExtAvailable by mutableStateOf(false)
     var bokehExtAvailable by mutableStateOf(false)
     var nightOn by mutableStateOf(false)
@@ -256,7 +274,22 @@ class CameraState(context: Context) {
      * ultra-wide lens session exists. Only then does the 0.5 stop appear.
      */
     val hasUltraWide: Boolean
-        get() = caps.logicalMinZoomRatio < 0.99f || caps.backSessions.any { it.ratio < 0.95f }
+        get() = caps.logicalMinZoomRatio < 0.99f ||
+            caps.backSessions.any { it.ratio < 0.95f && it.kind == LensKind.ULTRA_WIDE }
+
+    val ultraWideStopRatio: Float
+        get() {
+            val preferred = preferredUltraWideCameraId?.let { id ->
+                caps.backSessions.firstOrNull {
+                    it.cameraId == id && it.kind == LensKind.ULTRA_WIDE
+                }?.ratio
+            }
+            if (preferred != null) return preferred
+            if (caps.logicalMinZoomRatio < 0.99f) return caps.logicalMinZoomRatio
+            return caps.backSessions
+                .filter { it.kind == LensKind.ULTRA_WIDE }
+                .minOfOrNull { it.ratio } ?: 0.5f
+        }
 
     /**
      * Capability-based mode availability for the five real modes.
@@ -284,23 +317,53 @@ class CameraState(context: Context) {
 
     /** Widest..longest bindable sessions for the back camera. */
     fun sessions(): List<LensSession> {
-        val all = caps.backSessions
-        if (all.isEmpty()) return listOf(LensSession(null, 1f, caps.baseEqMm, "1x"))
-        // When the logical camera already fuses the ultrawide (min zoom < 1),
-        // the physical ultrawide session is unnecessary.
-        return if (caps.logicalMinZoomRatio < 1f) {
-            all.filter { it.ratio >= 0.95f || it.cameraId == null }
-                .ifEmpty { all }
+        val all = caps.backSessions.ifEmpty {
+            listOf(LensSession(null, 1f, caps.baseEqMm, "1x", LensKind.MAIN))
+        }
+        val logical = all.firstOrNull { it.cameraId == null } ?: all.first()
+
+        // Never rebind a CameraX session in the middle of an active video.
+        // Keep zoom on the already-bound lens instead of interrupting capture.
+        if (isRecording || eisActive) {
+            return listOf(all.firstOrNull { it.cameraId == desiredSessionId } ?: logical)
+        }
+
+        val preferredWide = preferredUltraWideCameraId
+            ?.let { id -> all.firstOrNull { it.cameraId == id && it.kind == LensKind.ULTRA_WIDE } }
+        // Camera-pro's logical-camera path should win when it already provides
+        // sub-1x optical switching. An explicit user-selected public camera ID
+        // can override that route when the user wants a dedicated lens feed.
+        return if (caps.logicalMinZoomRatio < 0.99f && preferredWide == null) {
+            all.filter { it.ratio >= 0.95f || it.cameraId == null }.ifEmpty { listOf(logical) }
         } else all
     }
 
-    /** Pick the session that should serve [target] absolute zoom ratio. */
+    /** Pick the lens route that serves [target] absolute zoom ratio. */
     fun sessionFor(target: Float): LensSession {
-        if (facingFront) return LensSession(null, 1f, caps.baseEqMm, "1x")
+        if (facingFront) return LensSession(null, 1f, caps.baseEqMm, "1x", LensKind.MAIN)
         val list = sessions()
-        var chosen = list.first()
-        for (s in list) {
-            if (target >= s.ratio * 0.98f) chosen = s
+        val logical = list.firstOrNull { it.cameraId == null }
+            ?: caps.backSessions.firstOrNull { it.cameraId == null }
+            ?: LensSession(null, 1f, caps.baseEqMm, "1x", LensKind.MAIN)
+
+        if (isRecording || eisActive) {
+            return list.firstOrNull { it.cameraId == desiredSessionId } ?: list.firstOrNull() ?: logical
+        }
+        if (!lensAutoSwitchEnabled) return logical
+
+        if (target < 0.98f) {
+            preferredUltraWideCameraId?.let { id ->
+                list.firstOrNull { it.cameraId == id && it.kind == LensKind.ULTRA_WIDE }
+                    ?.let { return it }
+            }
+            // A logical Camera2 multi-camera route can blend/switch its
+            // physical ultra-wide internally. Avoid a redundant rebind.
+            if (caps.logicalMinZoomRatio < 0.99f) return logical
+        }
+
+        var chosen = list.firstOrNull() ?: logical
+        for (session in list) {
+            if (target >= session.ratio * 0.98f) chosen = session
         }
         return chosen
     }
@@ -342,8 +405,11 @@ class CameraState(context: Context) {
     fun quickStops(): List<Float> {
         if (facingFront) return listOf(1f)
         val maxZ = computedMaxZoom()
+        val activeRoutes = sessions()
+        val routeHasWide = activeRoutes.any { it.kind == LensKind.ULTRA_WIDE } ||
+            (desiredSessionId == null && caps.logicalMinZoomRatio < 0.99f)
         val stops = mutableListOf<Float>()
-        if (hasUltraWide) stops += uwStopRatio()
+        if (hasUltraWide && routeHasWide) stops += ultraWideStopRatio
         stops += 1f
         if (maxZ >= 2f) stops += 2f
         when {
@@ -394,6 +460,9 @@ class CameraState(context: Context) {
             .putString("portrait_light", portraitLightId)
             .putFloat("aperture_f", apertureF)
             .putBoolean("eis_enabled", eisEnabled)
+            .putBoolean("lens_auto_switch", lensAutoSwitchEnabled)
+            .putBoolean("lens_transition_animation", lensTransitionAnimationEnabled)
+            .putString("preferred_ultra_wide_camera_id", preferredUltraWideCameraId)
             .putFloat("grade_intensity", gradeIntensity)
             .putFloat("grade_warmth", gradeWarmth)
             .putString("config_preset", configPresetId)
