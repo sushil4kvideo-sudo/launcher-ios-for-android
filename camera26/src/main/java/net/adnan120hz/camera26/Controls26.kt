@@ -6,7 +6,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -631,11 +630,11 @@ private fun ModeCarouselPill(state: CameraState, actions: CameraActions) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
-    val gapPx = with(density) { 22.dp.toPx() }
+    val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val gapPx = with(density) { 16.dp.toPx() }
     // The pill takes whatever middle width the bottom row leaves (capped),
     // so its geometry comes from the real constraints, not a fixed width.
-    val pillMaxWidthDp = 250.dp
+    val pillMaxWidthDp = 171.dp
 
     val textWidthsPx = remember(textMeasurer) {
         modes.map { m ->
@@ -702,15 +701,9 @@ private fun ModeCarouselPill(state: CameraState, actions: CameraActions) {
         // hold a share; the bubble lives while any share is held.
         var pressCount by remember { mutableStateOf(0) }
         LaunchedEffect(pressCount) { state.carouselPressed = pressCount > 0 }
-        // The pill widens as the drag travels farther (iOS shows more of the
-        // mode list mid-swipe), springing back when the finger lifts.
-        val dragExtraDp = with(density) { abs(state.carouselDragPx).toDp() } * 0.55f
-        val targetWidthDp = minOf(maxWidth, pillMaxWidthDp + minOf(dragExtraDp, 64.dp))
-        val pillWidthDp by animateDpAsState(
-            targetValue = targetWidthDp,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-            label = "carouselWidth"
-        )
+        // Match Camera-pro's compact liquid-glass selector footprint.
+        // The track remains 171dp wide while the selected capsule flexes on press.
+        val pillWidthDp = minOf(maxWidth, pillMaxWidthDp)
         val pillHalfPx = with(density) { (pillWidthDp / 2).toPx() }
         val pillWidthPx = with(density) { pillWidthDp.toPx() }
         val fadePx = with(density) { 24.dp.toPx() }
@@ -722,10 +715,9 @@ private fun ModeCarouselPill(state: CameraState, actions: CameraActions) {
         Box(
             Modifier
                 .width(pillWidthDp)
-                .height(46.dp)
-                .clip(RoundedCornerShape(50))
-                .background(GlassPillBrush)
-                .border(1.dp, GlassRim, RoundedCornerShape(50))
+                .height(45.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF787880).copy(alpha = 0.36f))
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
@@ -815,7 +807,7 @@ private fun ModeCarouselPill(state: CameraState, actions: CameraActions) {
                         scaleY = bulgeY
                     }
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.24f))
+                    .background(Color.White.copy(alpha = 0.28f))
             ) {
                 // Liquid Glass layers — alpha follows the swell, so at rest
                 // the capsule is pixel-identical to the plain one: frost
@@ -923,12 +915,12 @@ private fun ModeCarouselPill(state: CameraState, actions: CameraActions) {
                         Text(
                             m.label,
                             color = when {
-                                active -> IosYellow
+                                active -> Color.White
                                 !available -> Color.White.copy(alpha = 0.32f)
                                 else -> Color.White.copy(alpha = 0.82f)
                             },
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
