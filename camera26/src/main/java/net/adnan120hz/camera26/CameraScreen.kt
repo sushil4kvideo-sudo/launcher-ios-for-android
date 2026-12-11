@@ -926,6 +926,22 @@ private fun CameraScreenContent() {
         )
         state.sessionBound = ok
         if (ok) {
+            val requestedLensId = state.desiredSessionId
+            val actualLensId = controller.boundCameraId()
+            if (requestedLensId != null && actualLensId != requestedLensId) {
+                // A filter can match CameraX metadata yet the device may
+                // reject that lens for this session. Fall back to the default
+                // logical camera and stop retrying the failed route endlessly.
+                state.markLensUnavailable(requestedLensId)
+                if (state.preferredUltraWideCameraId == requestedLensId) {
+                    state.setPreferredUltraWideCameraId(null)
+                }
+                state.desiredSessionId = null
+                state.sessionBound = false
+                state.toast = "Lens camera ID $requestedLensId could not be opened; using the main camera."
+                lensSwitchPulse.snapTo(0f)
+                return@LaunchedEffect
+            }
             lastBoundLensId = state.desiredSessionId
             state.bindError = null
             controller.readZoomState()?.let { (mn, mx) ->
@@ -1266,6 +1282,7 @@ private fun CameraScreenContent() {
     }
 
     LaunchedEffect(state.mode) {
+        state.temporarilyUnavailableLensIds = emptySet()
         if (firstModeEffect) {
             firstModeEffect = false
             return@LaunchedEffect
