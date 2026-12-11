@@ -122,6 +122,149 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(24.dp))
 
+            // ------------------------------------------------ lens / zoom
+            SettingsSectionTitle("LENS & ZOOM")
+            SettingsCardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    LensSettingToggleRow(
+                        title = "Automatic lens switching",
+                        description = "Switch between detected ultra-wide, main and telephoto cameras as you zoom.",
+                        checked = state.lensAutoSwitchEnabled,
+                        onCheckedChange = {
+                            state.lensAutoSwitchEnabled = it
+                            state.persistAll()
+                        }
+                    )
+                    SettingsDivider()
+                    LensSettingToggleRow(
+                        title = "Lens transition animation",
+                        description = "Use a short viewfinder fade when CameraX changes to another camera stream.",
+                        checked = state.lensTransitionAnimationEnabled,
+                        onCheckedChange = {
+                            state.lensTransitionAnimationEnabled = it
+                            state.persistAll()
+                        }
+                    )
+                    SettingsDivider()
+                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                        Text(
+                            "PREFERRED ULTRA-WIDE",
+                            color = Color.White.copy(alpha = 0.60f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OptionChip(
+                                label = "Auto",
+                                selected = state.preferredUltraWideCameraId == null
+                            ) {
+                                state.setPreferredUltraWideCameraId(null)
+                            }
+                            state.caps.backSessions
+                                .filter { it.kind == LensKind.ULTRA_WIDE && it.cameraId != null }
+                                .forEach { lens ->
+                                    Spacer(Modifier.padding(horizontal = 3.dp))
+                                    OptionChip(
+                                        label = "${formatZoomValue(lens.ratio)} · ID ${lens.cameraId}",
+                                        selected = state.preferredUltraWideCameraId == lens.cameraId
+                                    ) {
+                                        state.setPreferredUltraWideCameraId(lens.cameraId)
+                                    }
+                                }
+                        }
+                        Text(
+                            when {
+                                state.preferredUltraWideCameraId != null ->
+                                    "Selected public camera ID: ${state.preferredUltraWideCameraId}"
+                                state.caps.logicalMinZoomRatio < 0.99f ->
+                                    "Automatic mode uses the logical camera's native ${formatZoomValue(state.caps.logicalMinZoomRatio)} wide range."
+                                state.caps.backSessions.any { it.kind == LensKind.ULTRA_WIDE } ->
+                                    "Automatic mode selects the detected ultra-wide camera at its measured focal ratio."
+                                else -> "No independently bindable ultra-wide camera was exposed by CameraX on this device."
+                            },
+                            color = Color.White.copy(alpha = 0.48f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            SettingsCardBox {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text(
+                        "DETECTED REAR LENSES",
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (state.caps.backSessions.isEmpty()) {
+                        Text(
+                            "Rear camera information is unavailable.",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        state.caps.backSessions.forEachIndexed { index, lens ->
+                            if (index > 0) SettingsDivider()
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        lens.displayName,
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        if (lens.cameraId == null) {
+                                            "Logical CameraX route"
+                                        } else {
+                                            "Camera ID ${lens.cameraId}"
+                                        },
+                                        color = Color.White.copy(alpha = 0.45f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        formatZoomValue(lens.ratio),
+                                        color = if (lens.kind == LensKind.ULTRA_WIDE) IosYellow else Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (lens.eqMm > 0f) {
+                                        Text(
+                                            "${lens.eqMm.toInt()}mm eq.",
+                                            color = Color.White.copy(alpha = 0.45f),
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SettingsDivider()
+                    Text(
+                        "${state.caps.discoveredRearCameraCount} public rear camera ID(s) discovered · logical minimum zoom ${formatZoomValue(state.caps.logicalMinZoomRatio)}",
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 9.dp)
+                    )
+                    Text(
+                        "Physical child cameras are only offered as direct switch targets when CameraX exposes them as independently bindable camera IDs. Otherwise the logical camera handles its supported optical handoff.",
+                        color = Color.White.copy(alpha = 0.40f),
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+
             // ------------------------------------------------ kredit
             SettingsSectionTitle("KREDIT")
             SettingsCardBox {
@@ -218,6 +361,40 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+
+@Composable
+private fun LensSettingToggleRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                description,
+                color = Color.White.copy(alpha = 0.48f),
+                fontSize = 10.sp,
+                lineHeight = 14.sp
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color(0xFF34C759),
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0xFF3A3A3C)
+            )
+        )
     }
 }
 
