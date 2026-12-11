@@ -47,7 +47,11 @@ data class LensSession(
 enum class PerfTier { ENTRY, MID, FLAGSHIP }
 
 data class DeviceCaps(
+    // CameraX-bindable camera routes used by the live preview/capture pipeline.
     val backSessions: List<LensSession> = emptyList(),
+    // Camera2 physical child sensors discovered behind logical cameras. These
+    // are reported for inventory/settings only, never passed to CameraX bind.
+    val physicalLensInventory: List<LensSession> = emptyList(),
     val baseEqMm: Float = 0f,
     val logicalMinZoomRatio: Float = 1f,
     val logicalCameraId: String? = null,
@@ -197,6 +201,22 @@ private fun computeCapsInternal(context: Context): DeviceCaps {
         .distinctBy { it.cameraId ?: "logical:${it.ratio}" }
         .sortedBy { it.ratio }
 
+    val physicalLensInventory = physicalEqs.mapNotNull { (id, eq) ->
+        if (baseEq <= 0f) return@mapNotNull null
+        val ratio = eq / baseEq
+        if (!ratio.isFinite() || ratio <= 0f) return@mapNotNull null
+        val physicalChars = chars(id)
+        val minFocus = physicalChars
+            ?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+        val kind = when {
+            minFocus >= 30f -> LensKind.MACRO
+            ratio < 0.95f -> LensKind.ULTRA_WIDE
+            ratio > 1.30f -> LensKind.TELEPHOTO
+            else -> LensKind.MAIN
+        }
+        LensSession(id, ratio, eq, formatRatioLabel(ratio), kind)
+    }.sortedBy { it.ratio }
+
     val fpsRanges = logical.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
     val fpsOptions = listOf(24, 30, 60).filter { fps ->
         fpsRanges?.any { it.lower <= fps && it.upper >= fps } == true
@@ -232,6 +252,7 @@ private fun computeCapsInternal(context: Context): DeviceCaps {
 
     return DeviceCaps(
         backSessions = sortedSessions,
+        physicalLensInventory = physicalLensInventory,
         baseEqMm = baseEq,
         logicalMinZoomRatio = logicalMinZoom,
         logicalCameraId = logicalId,
