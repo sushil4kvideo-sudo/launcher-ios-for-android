@@ -49,6 +49,11 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
         }
     } ?: "2.0.0"
 
+    val bindableLensIds = state.caps.backSessions.mapNotNull { it.cameraId }.toSet()
+    val detectedRearLenses = (
+        state.caps.backSessions + state.caps.physicalLensInventory
+    ).distinctBy { it.cameraId ?: "logical-camera" }.sortedBy { it.ratio }
+
     fun openUrl(url: String) {
         try {
             context.startActivity(
@@ -183,9 +188,11 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
                                     "Selected public camera ID: ${state.preferredUltraWideCameraId}"
                                 state.caps.logicalMinZoomRatio < 0.99f ->
                                     "Automatic mode uses the logical camera's native ${formatZoomValue(state.caps.logicalMinZoomRatio)} wide range."
-                                state.caps.backSessions.any { it.kind == LensKind.ULTRA_WIDE } ->
-                                    "Automatic mode selects the detected ultra-wide camera at its measured focal ratio."
-                                else -> "No independently bindable ultra-wide camera was exposed by CameraX on this device."
+                                state.hasUltraWide ->
+                                    "Automatic mode uses the CameraX-supported ultra-wide route at its measured focal ratio."
+                                state.hasUltraWideDetected ->
+                                    "An ultra-wide physical sensor was detected, but this CameraX session does not expose a usable sub-1x or independent route."
+                                else -> "No ultra-wide rear sensor was detected on this device."
                             },
                             color = Color.White.copy(alpha = 0.48f),
                             fontSize = 11.sp,
@@ -204,14 +211,16 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(8.dp))
-                    if (state.caps.backSessions.isEmpty()) {
+                    if (detectedRearLenses.isEmpty()) {
                         Text(
                             "Rear camera information is unavailable.",
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 12.sp
                         )
                     } else {
-                        state.caps.backSessions.forEachIndexed { index, lens ->
+                        detectedRearLenses.forEachIndexed { index, lens ->
+                            val directlyBindable =
+                                lens.cameraId == null || lens.cameraId in bindableLensIds
                             if (index > 0) SettingsDivider()
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 9.dp),
@@ -225,10 +234,10 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        if (lens.cameraId == null) {
-                                            "Logical CameraX route"
-                                        } else {
-                                            "Camera ID ${lens.cameraId}"
+                                        when {
+                                            lens.cameraId == null -> "Logical CameraX route"
+                                            directlyBindable -> "CameraX route · ID ${lens.cameraId}"
+                                            else -> "Physical child · inventory only · ID ${lens.cameraId}"
                                         },
                                         color = Color.White.copy(alpha = 0.45f),
                                         fontSize = 11.sp
