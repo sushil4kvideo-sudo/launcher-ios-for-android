@@ -167,6 +167,12 @@ class CameraController(private val context: Context) {
             ?.toSet()
             .orEmpty()
 
+    /** Camera ID of the currently bound CameraX session, if it can be read. */
+    fun boundCameraId(): String? =
+        camera?.let { bound ->
+            runCatching { Camera2CameraInfo.from(bound.cameraInfo).cameraId }.getOrNull()
+        }
+
     suspend fun initExtensions(p: ProcessCameraProvider) {
         try {
             extensionsManager =
