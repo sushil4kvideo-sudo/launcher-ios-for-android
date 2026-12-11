@@ -155,6 +155,18 @@ class CameraController(private val context: Context) {
         return p
     }
 
+    /**
+     * Camera IDs that CameraX can actually bind. Camera2 physical child IDs
+     * are not considered selectable unless CameraX exposes them independently.
+     */
+    fun availableCameraIds(): Set<String> =
+        provider?.availableCameraInfos
+            ?.mapNotNull { info ->
+                runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()
+            }
+            ?.toSet()
+            .orEmpty()
+
     suspend fun initExtensions(p: ProcessCameraProvider) {
         try {
             extensionsManager =
