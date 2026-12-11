@@ -163,6 +163,12 @@ class CameraState(context: Context) {
 
     var caps by mutableStateOf(DeviceCaps())
     var capsReady by mutableStateOf(false)
+    // Runtime-only blacklist for lens IDs that CameraX rejected in the current mode/session.
+    var temporarilyUnavailableLensIds by mutableStateOf<Set<String>>(emptySet())
+
+    fun markLensUnavailable(cameraId: String) {
+        temporarilyUnavailableLensIds = temporarilyUnavailableLensIds + cameraId
+    }
 
     // Camera-pro-style lens routing controls. Physical lens selection stays
     // enabled by default; the logical camera remains the fallback on HALs that
@@ -317,9 +323,11 @@ class CameraState(context: Context) {
 
     /** Widest..longest bindable sessions for the back camera. */
     fun sessions(): List<LensSession> {
-        val all = caps.backSessions.ifEmpty {
-            listOf(LensSession(null, 1f, caps.baseEqMm, "1x", LensKind.MAIN))
-        }
+        val all = caps.backSessions
+            .filterNot { it.cameraId != null && it.cameraId in temporarilyUnavailableLensIds }
+            .ifEmpty {
+                listOf(LensSession(null, 1f, caps.baseEqMm, "1x", LensKind.MAIN))
+            }
         val logical = all.firstOrNull { it.cameraId == null } ?: all.first()
 
         // Never rebind a CameraX session in the middle of an active video.
