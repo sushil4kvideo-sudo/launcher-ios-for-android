@@ -206,7 +206,7 @@ private fun computeCapsInternal(context: Context): DeviceCaps {
     val stab = stabModes?.any { it == CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON } == true
     val oisModes = logical.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
     val ois = oisModes?.any {
-        it == CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON
+        it == CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
     } == true
 
     val sensorManager = runCatching {
