@@ -11,11 +11,30 @@ on:
       - 'gradlew'
       - 'gradlew.bat'
       - '.github/workflows/build-camera.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'camera26/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/build-camera.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kamera-ios-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Build and publish Kamera iOS APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,3 +57,5 @@ jobs:
         with:
           name: Kamera-iOS
           path: Kamera-iOS.apk
+          if-no-files-found: error
+          retention-days: 14
