@@ -947,6 +947,13 @@ private fun CameraScreenContent() {
             controller.readZoomState()?.let { (mn, mx) ->
                 state.sessionMinZoom = mn
                 state.sessionMaxZoom = mx
+                // Do not advertise Camera2's sub-1x range unless the bound
+                // CameraX control reports that it can actually drive it.
+                if (state.desiredSessionId == null &&
+                    state.caps.logicalMinZoomRatio < 0.99f && mn >= 0.99f
+                ) {
+                    state.caps = state.caps.copy(logicalMinZoomRatio = 1f)
+                }
             }
             controller.readExposureState()?.let { (lo, hi, step) ->
                 state.exposureMin = lo
