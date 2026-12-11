@@ -279,6 +279,13 @@ class CameraState(context: Context) {
      * zoom-ratio range dips below 1 (fused ultra-wide) or a physical
      * ultra-wide lens session exists. Only then does the 0.5 stop appear.
      */
+    /** True when any logical, physical-child, or independently bindable rear ultra-wide is detected. */
+    val hasUltraWideDetected: Boolean
+        get() = caps.physicalLensInventory.any { it.kind == LensKind.ULTRA_WIDE } ||
+            caps.backSessions.any { it.kind == LensKind.ULTRA_WIDE } ||
+            caps.logicalMinZoomRatio < 0.99f
+
+    /** True only when CameraX can actually apply the sub-1x route. */
     val hasUltraWide: Boolean
         get() = caps.logicalMinZoomRatio < 0.99f ||
             caps.backSessions.any { it.ratio < 0.95f && it.kind == LensKind.ULTRA_WIDE }
