@@ -331,6 +331,10 @@ class CameraState(context: Context) {
     /** Widest..longest bindable sessions for the back camera. */
     fun sessions(): List<LensSession> {
         val all = caps.backSessions
+            // Macro sensors are shown in the detected-lens inventory but are
+            // not zoom-route targets: selecting one at 1x can replace the main
+            // camera with a close-focus-only sensor during ordinary capture.
+            .filterNot { it.kind == LensKind.MACRO }
             .filterNot { it.cameraId != null && it.cameraId in temporarilyUnavailableLensIds }
             .ifEmpty {
                 listOf(LensSession(null, 1f, caps.baseEqMm, "1x", LensKind.MAIN))
