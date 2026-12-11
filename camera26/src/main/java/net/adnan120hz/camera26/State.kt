@@ -406,8 +406,9 @@ class CameraState(context: Context) {
         if (facingFront) return listOf(1f)
         val maxZ = computedMaxZoom()
         val activeRoutes = sessions()
-        val routeHasWide = activeRoutes.any { it.kind == LensKind.ULTRA_WIDE } ||
-            (desiredSessionId == null && caps.logicalMinZoomRatio < 0.99f)
+        val routeHasWide =
+            (lensAutoSwitchEnabled && activeRoutes.any { it.kind == LensKind.ULTRA_WIDE }) ||
+                (desiredSessionId == null && caps.logicalMinZoomRatio < 0.99f)
         val stops = mutableListOf<Float>()
         if (hasUltraWide && routeHasWide) stops += ultraWideStopRatio
         stops += 1f
