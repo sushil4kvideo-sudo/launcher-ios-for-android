@@ -823,7 +823,7 @@ private fun CameraScreenContent() {
             )
             state.preferredUltraWideCameraId?.let { preferredId ->
                 if (preferredId !in cameraXIds) {
-                    state.setPreferredUltraWideCameraId(null)
+                    state.savePreferredUltraWideCameraId(null)
                 }
             }
             val backInfo = try {
@@ -936,7 +936,7 @@ private fun CameraScreenContent() {
                 // logical camera and stop retrying the failed route endlessly.
                 state.markLensUnavailable(requestedLensId)
                 if (state.preferredUltraWideCameraId == requestedLensId) {
-                    state.setPreferredUltraWideCameraId(null)
+                    state.savePreferredUltraWideCameraId(null)
                 }
                 state.desiredSessionId = null
                 state.sessionBound = false

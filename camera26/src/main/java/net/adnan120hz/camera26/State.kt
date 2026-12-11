@@ -183,7 +183,7 @@ class CameraState(context: Context) {
         prefs?.getString("preferred_ultra_wide_camera_id", null)
     )
 
-    fun setPreferredUltraWideCameraId(cameraId: String?) {
+    fun savePreferredUltraWideCameraId(cameraId: String?) {
         preferredUltraWideCameraId = cameraId
         prefs?.edit()?.putString("preferred_ultra_wide_camera_id", cameraId)?.apply()
     }

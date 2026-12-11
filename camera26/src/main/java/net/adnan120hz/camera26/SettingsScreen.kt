@@ -168,7 +168,7 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
                                 label = "Auto",
                                 selected = state.preferredUltraWideCameraId == null
                             ) {
-                                state.setPreferredUltraWideCameraId(null)
+                                state.savePreferredUltraWideCameraId(null)
                             }
                             state.caps.backSessions
                                 .filter { it.kind == LensKind.ULTRA_WIDE && it.cameraId != null }
@@ -178,7 +178,7 @@ fun CameraSettingsScreen(state: CameraState, onBack: () -> Unit) {
                                         label = "${formatZoomValue(lens.ratio)} · ID ${lens.cameraId}",
                                         selected = state.preferredUltraWideCameraId == lens.cameraId
                                     ) {
-                                        state.setPreferredUltraWideCameraId(lens.cameraId)
+                                        state.savePreferredUltraWideCameraId(lens.cameraId)
                                     }
                                 }
                         }
