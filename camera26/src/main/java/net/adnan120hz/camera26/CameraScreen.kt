@@ -906,8 +906,10 @@ private fun CameraScreenContent() {
         if (state.eisActive) return@LaunchedEffect // EIS GL pipeline owns the camera
         if (controller.recordingActive) controller.stopRecording()
         state.isRecording = false
+        val requestedBoundLensId =
+            state.desiredSessionId ?: state.caps.logicalCameraId
         val switchingLens = lastBoundLensId != null &&
-            lastBoundLensId != state.desiredSessionId
+            lastBoundLensId != requestedBoundLensId
         if (switchingLens && state.lensTransitionAnimationEnabled) {
             // A short viewfinder veil softens CameraX's stream rebind without
             // replacing the live preview with a fake/duplicated camera surface.
@@ -942,7 +944,7 @@ private fun CameraScreenContent() {
                 lensSwitchPulse.snapTo(0f)
                 return@LaunchedEffect
             }
-            lastBoundLensId = state.desiredSessionId
+            lastBoundLensId = actualLensId ?: requestedBoundLensId
             state.bindError = null
             controller.readZoomState()?.let { (mn, mx) ->
                 state.sessionMinZoom = mn
